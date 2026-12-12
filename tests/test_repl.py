@@ -32,6 +32,29 @@ def test_simple_expression(repl):
     assert env["x"] == 8
 
 
+def test_augmented_assignment_in_aggregation_preserves_list_aliases(repl):
+    env = {"context": "30 10 2"}
+    repl.execute("total = 0\nrows = []\nalias = rows", env)
+    repl.execute(
+        "for value in context.split():\n"
+        "    total += int(value)\n"
+        "    rows += [value]\n"
+        "total //= 2",
+        env,
+    )
+    assert env["total"] == 21
+    assert env["alias"] == ["30", "10", "2"]
+    assert "_inplacevar_" not in env
+
+
+def test_augmented_assignment_keeps_restricted_targets(repl):
+    for target in ("items[0]", "items.value"):
+        with pytest.raises(REPLError, match="Augmented assignment"):
+            repl.execute(f"{target} += 1", {})
+    with pytest.raises(REPLError, match="Unsupported augmented assignment"):
+        repl.execute("value = None\nvalue += 1", {})
+
+
 def test_string_operations(repl):
     """Test string operations on context."""
     env = {"context": "Hello World"}
@@ -255,6 +278,20 @@ def test_answer_object_publishes_final_result(repl):
     assert repl.pop_final_answer() is None
 
 
+def test_failed_step_does_not_publish_an_answer_on_the_next_success(repl):
+    env = {}
+    with pytest.raises(REPLError, match="bad evidence"):
+        repl.execute(
+            "hits = [7]\nanswer = {'content': 'stale', 'ready': True}\n"
+            "raise ValueError('bad evidence')",
+            env,
+        )
+    assert repl.execute("print(hits)", env) == "[7]"
+    assert repl.pop_final_answer() is None
+    repl.execute("answer.update(content='checked', ready=True)", env)
+    assert repl.pop_final_answer() == "checked"
+
+
 def test_rejected_answer_object_can_be_reset(repl):
     """Resetting a publication should clear readiness in the persistent worker."""
     env = {"answer": {"content": "", "ready": False}}
@@ -327,6 +364,18 @@ def test_output_truncation():
         assert "Output truncated: 50 chars total" in result
     finally:
         executor.close()
+
+
+def test_error_truncation_preserves_worker_state():
+    """A long exception should be clipped like print output, leaving variables intact."""
+    with REPLExecutor(max_output_chars=10) as executor:
+        env = {"context": "x" * 50}
+        expected = executor.execute("print(context)", env)
+        with pytest.raises(REPLError) as raised:
+            executor.execute("size = len(context); raise ValueError(context)", env)
+
+        assert str(raised.value) == f"Execution error: {expected}"
+        assert executor.execute("size", env) == "50"
 
 
 @pytest.mark.parametrize(

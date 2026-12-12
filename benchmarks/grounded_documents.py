@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from rlm import RLM
-from rlm.codex import CodexCompletion
+from rlm.codex import REASONING_EFFORTS, CodexCompletion
 from rlm.sources import SourceCorpus, SourceDocument
 from rlm.types import Message
 
@@ -980,9 +980,7 @@ def main() -> None:
     parser.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--model", default="gpt-6.1-sol")
-    parser.add_argument(
-        "--reasoning-effort", choices=("low", "medium", "high", "xhigh", "max"), default="low"
-    )
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="low")
     parser.add_argument("--mode", action="append", choices=("direct", "python", "rlm"))
     parser.add_argument("--task", action="append")
     parser.add_argument("--synthetic-only", action="store_true")

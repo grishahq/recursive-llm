@@ -34,7 +34,7 @@ from .errors import (
 )
 from .parser import extract_final, extract_final_var_name
 from .prompts import build_document_prompt, build_system_prompt
-from .repl import REPLError, REPLExecutor, REPLTimeoutError, WorkerResourceLimits
+from .repl import REPLError, REPLExecutor, REPLTimeoutError, WorkerResourceLimits, _truncate_output
 from .results import (
     CompletionResult,
     DocumentResult,
@@ -347,7 +347,9 @@ class RLM:
             max_depth=self.max_depth,
         )
         if run_state.sources is not None:
-            system_prompt += build_document_prompt()
+            system_prompt += build_document_prompt(
+                single_document=len(run_state.sources.documents) == 1
+            )
         messages: List[Message] = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": query},
@@ -486,10 +488,12 @@ class RLM:
                     self._record_repl_step(
                         run_state, node_id, response, exec_result, status="error"
                     )
-                except BudgetExceededError:
+                except RLMError:
+                    # Budget and application validator failures must stop the run.
                     raise
                 except Exception as exc:
-                    exec_result = f"Unexpected error: {exc}"
+                    message = _truncate_output(str(exc), self.max_output_chars)
+                    exec_result = f"Unexpected error: {message}"
                     self._record_repl_step(
                         run_state, node_id, response, exec_result, status="error"
                     )
@@ -776,6 +780,8 @@ class RLM:
                 attempt=attempt_index + 1,
                 **self._content_data(response=text),
             )
+            # A synchronous event handler can consume the remaining deadline.
+            self._check_budget_deadline(run_state)
             return text
         raise AssertionError("unreachable")
 

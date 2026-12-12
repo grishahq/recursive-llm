@@ -52,6 +52,26 @@ async def test_multi_step_complete(mock_litellm):
 
 
 @pytest.mark.asyncio
+async def test_large_repl_error_is_bounded_in_feedback_and_trajectory(mock_litellm):
+    """A failed step must not copy an entire context into the next request."""
+    mock_litellm.side_effect = [
+        MockResponse("raise ValueError(context)"),
+        MockResponse('FINAL("done")'),
+    ]
+    context = "x" * 100_000 + "private tail"
+    rlm = RLM(model="test-model", max_output_chars=32, capture_trajectory_content=True)
+
+    result = await rlm.acomplete_result("Test", context)
+
+    feedback = mock_litellm.call_args.kwargs["messages"][-1]["content"]
+    assert feedback.startswith("Error: Execution error: " + "x" * 32 + "\n")
+    assert f"Output truncated: {len(context)} chars total" in feedback
+    assert "private tail" not in feedback
+    step = next(event for event in result.trajectory if event.kind == "repl_step")
+    assert step.data["output"] == feedback
+
+
+@pytest.mark.asyncio
 async def test_max_iterations_error(mock_litellm):
     """Test max iterations exceeded."""
     mock_litellm.return_value = MockResponse("x = 1")  # Never returns FINAL
@@ -489,26 +509,34 @@ async def test_final_answer_validator_resets_rejected_answer_object(mock_litellm
 
 
 @pytest.mark.asyncio
-async def test_final_answer_validator_failure_aborts_the_run(mock_litellm):
+@pytest.mark.parametrize(
+    "response", ['FINAL("answer")', 'answer.update(content="answer", ready=True)']
+)
+async def test_final_answer_validator_failure_aborts_the_run(mock_litellm, response):
     """Application validator bugs should be explicit rather than model feedback."""
-    mock_litellm.return_value = MockResponse('FINAL("answer")')
+    mock_litellm.return_value = MockResponse(response)
 
     def validator(_answer):
         raise RuntimeError("validator unavailable")
 
     with pytest.raises(RLMError, match="validator failed"):
         await RLM(model="test-model", final_answer_validator=validator).acomplete("Test", "Context")
+    assert mock_litellm.call_count == 1
 
 
 @pytest.mark.asyncio
-async def test_final_answer_validator_requires_actionable_feedback(mock_litellm):
+@pytest.mark.parametrize(
+    "response", ['FINAL("answer")', 'answer.update(content="answer", ready=True)']
+)
+async def test_final_answer_validator_requires_actionable_feedback(mock_litellm, response):
     """Validator return values must be unambiguous and useful to the model."""
-    mock_litellm.return_value = MockResponse('FINAL("answer")')
+    mock_litellm.return_value = MockResponse(response)
 
     with pytest.raises(RLMError, match="non-empty string"):
         await RLM(model="test-model", final_answer_validator=lambda _answer: "").acomplete(
             "Test", "Context"
         )
+    assert mock_litellm.call_count == 1
 
 
 @pytest.mark.asyncio

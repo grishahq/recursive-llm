@@ -24,6 +24,37 @@ def supported(citation, answer="value=7"):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("single", [True, False])
+async def test_search_then_publish_saved_citation_in_two_calls(single):
+    doc = SourceDocument("report", ("value=7",))
+    replies = iter(
+        [
+            "hits = search_sources('value')\nprint(hits[0]['quote'])",
+            "result = {'answer': 'value=7', 'claims': "
+            "[{'claim': 'value=7', 'citations': hits}], 'unknowns': []}\n"
+            "answer = {'content': json.dumps(result), 'ready': True}",
+        ]
+    )
+
+    async def complete(*, messages, **kwargs):
+        prompt = messages[0]["content"]
+        assert ("Start with a targeted search_sources" in prompt) == single
+        assert ("Call source_manifest first" in prompt) != single
+        if len(messages) > 2:
+            assert messages[-1]["content"] == "value=7"
+        return response(next(replies))
+
+    documents = [doc] if single else [doc, SourceDocument("another", ("irrelevant",))]
+    result = await RLM(
+        model="mock", completion_handler=complete, max_total_calls=2
+    ).acomplete_documents("What is the value?", documents)
+    assert result.stats["llm_calls"] == 2
+    assert result.claims[0]["citations"] == [SourceCorpus([doc]).read("report", 1)]
+    final = next(e for e in result.trajectory if e.kind == "final_answer")
+    assert final.data["method"] == "answer_object"
+
+
+@pytest.mark.asyncio
 async def test_fabricated_citation_is_rejected_and_repaired_with_original_source(tmp_path):
     doc = SourceDocument("report", ("value=7",), "Original report")
     citation = SourceCorpus([doc]).read("report", 1)

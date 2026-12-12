@@ -66,7 +66,8 @@ def test_search_cpu_is_interrupted_by_the_hard_local_step_timeout(single_heavy_s
         repl.timeout = 0.03
         code = "search_sources('missing')"
         if not single_heavy_search:
-            code = "for i in range(1000):\n    hits = search_sources('missing')"
+            # Cached searches can finish a fixed number of calls before the deadline.
+            code = "while True:\n    hits = search_sources('missing')"
         started = time.monotonic()
         with pytest.raises(REPLTimeoutError, match="timed out"):
             repl.execute(code, env)

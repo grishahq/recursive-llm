@@ -2,10 +2,12 @@
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import FrozenInstanceError
 
 import pytest
 
+from rlm import sources
 from rlm.sources import (
     MAX_ANSWER_CHARS,
     MAX_READ_CHARS,
@@ -202,6 +204,69 @@ def test_search_skips_normalized_match_with_an_oversized_original_whitespace_spa
     corpus = SourceCorpus([SourceDocument("id", ["a" + " " * 500 + "b"])])
     assert corpus.search("a b", window=100) == []
     assert len(corpus.search("a b", window=502)[0]["quote"]) == 502
+
+
+@pytest.fixture
+def normalized_inputs(monkeypatch):
+    inputs = []
+    normalize = sources._normalize_with_offsets
+
+    def record(text):
+        inputs.append(text)
+        return normalize(text)
+
+    monkeypatch.setattr(sources, "_normalize_with_offsets", record)
+    return inputs
+
+
+def test_search_reuses_only_visited_pages_and_returns_fresh_citations(normalized_inputs):
+    page = "Straße\r\nPétya"
+    doc = SourceDocument("id", [page, "unvisited"])
+    corpus = SourceCorpus([doc])
+    hit = corpus.search("PETYA", limit=1, window=5)[0]
+    assert hit == corpus.read("id", 1, 8, 13)
+    hit["quote"] = "edited"
+    assert corpus.search("STRASSE", limit=1, window=6) == [corpus.read("id", 1, 0, 6)]
+    assert corpus.search("Pétya", limit=1, window=5) == [corpus.read("id", 1, 8, 13)]
+    assert normalized_inputs.count(page) == 1
+    assert "unvisited" not in normalized_inputs
+    assert corpus == SourceCorpus([doc])
+
+
+def test_concurrent_search_cache_is_local_to_each_corpus(normalized_inputs):
+    doc = SourceDocument("same", ["a unique passage"])
+    left = SourceCorpus([doc])
+    right = SourceCorpus([doc])
+    other = SourceCorpus([SourceDocument("same", ["different text"])])
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(left.search, ["unique", "passage"] * 8))
+    assert results == [[left.read("same", 1)]] * 16
+    assert normalized_inputs.count(doc.pages[0]) == 1
+    assert right.search("unique") == results[0]
+    assert normalized_inputs.count(doc.pages[0]) == 2
+    assert other.search("unique") == []
+
+
+def test_search_cache_bounds_normalized_characters_without_skipping_pages(
+    monkeypatch, normalized_inputs
+):
+    monkeypatch.setattr(sources, "MAX_SEARCH_CACHE_CHARS", 3)
+    doc = SourceDocument("id", ["ßß", "ß", "S", "ſ"])
+    corpus = SourceCorpus([doc])
+    expected = [corpus.read("id", n) for n in range(1, 5)]
+    for _ in range(2):
+        assert corpus.search("s") == expected
+    # The first page expands to four characters. Pages two and three fill the cache.
+    assert [normalized_inputs.count(page) for page in doc.pages] == [2, 1, 1, 2]
+
+
+def test_search_cache_page_limit_counts_empty_pages(monkeypatch, normalized_inputs):
+    monkeypatch.setattr(sources, "MAX_SEARCH_CACHE_PAGES", 1)
+    corpus = SourceCorpus([SourceDocument("id", ["", "later page"])])
+    for _ in range(2):
+        assert corpus.search("later") == [corpus.read("id", 2)]
+    assert normalized_inputs.count("") == 1
+    assert normalized_inputs.count("later page") == 2
 
 
 @pytest.mark.parametrize("limit", [True, 0, -1, 1.0, MAX_SEARCH_LIMIT + 1, None])

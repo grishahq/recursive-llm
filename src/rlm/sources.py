@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import unicodedata
+from array import array
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -19,8 +21,11 @@ MAX_SEARCH_WINDOW = 10_000
 MAX_SEARCH_TERM_CHARS = 1_000
 MAX_READ_CHARS = 10_000
 MAX_ANSWER_CHARS = 1_000_000
+MAX_SEARCH_CACHE_PAGES = 512
+MAX_SEARCH_CACHE_CHARS = 2_000_000
 
 _CITATION_FIELDS = {"document_id", "source_sha256", "page", "start", "end", "quote"}
+_NormalizedText = Tuple[str, Sequence[int], Sequence[int]]
 
 
 def _require_integer(value: Any, name: str, minimum: int, maximum: int) -> int:
@@ -77,11 +82,14 @@ class SourceDocument:
         object.__setattr__(self, "content_sha256", digest.hexdigest())
 
 
-def _normalize_with_offsets(text: str) -> Tuple[str, List[int], List[int]]:
+def _normalize_with_offsets(text: str) -> _NormalizedText:
     """Fold accents/case/whitespace while mapping every match to original text."""
     characters: List[str] = []
-    starts: List[int] = []
-    ends: List[int] = []
+    # Pack offsets instead of retaining two Python integers per character.
+    # SourceDocument can also be constructed outside the file loader's limits.
+    typecode = "I" if len(text) <= 0xFFFFFFFF else "Q"
+    starts: array[int] = array(typecode)
+    ends: array[int] = array(typecode)
     for index, character in enumerate(text):
         folded = unicodedata.normalize("NFD", character.casefold())
         visible = [part for part in folded if not unicodedata.category(part).startswith("M")]
@@ -105,6 +113,34 @@ def _normalize_with_offsets(text: str) -> Tuple[str, List[int], List[int]]:
     return "".join(characters), starts, ends
 
 
+class _PageCache:
+    """Lazily retain normalized pages for one immutable corpus."""
+
+    def __init__(self) -> None:
+        self._pages: Dict[Tuple[str, int], _NormalizedText] = {}
+        self._chars = 0
+        self._lock = threading.Lock()
+
+    def get(self, document_id: str, page: int, original: str) -> _NormalizedText:
+        key = (document_id, page)
+        with self._lock:
+            cached = self._pages.get(key)
+            if cached is not None:
+                return cached
+
+            result = _normalize_with_offsets(original)
+            # Charge after folding because case expansions can grow the maps.
+            # Keep the first pages warm across full scans of oversized corpora.
+            size = len(result[0])
+            if (
+                len(self._pages) < MAX_SEARCH_CACHE_PAGES
+                and self._chars + size <= MAX_SEARCH_CACHE_CHARS
+            ):
+                self._pages[key] = result
+                self._chars += size
+            return result
+
+
 def _json_object(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
     result: Dict[str, Any] = {}
     for key, value in pairs:
@@ -126,11 +162,14 @@ class SourceCorpus:
     Terms are limited to 1,000 characters. Matches are non-overlapping and ordered
     by document, page, then offset. A match whose original span exceeds ``window``
     is omitted. Normalization changes search only, never the returned quotation.
+    Each corpus caches up to 512 visited pages and 2,000,000 normalized characters.
+    Pages that do not fit are still searched on each request.
     Answer JSON is limited to 1,000,000 characters before parsing.
     """
 
     documents: Tuple[SourceDocument, ...]
     _by_id: Mapping[str, SourceDocument] = field(repr=False, compare=False)
+    _search_cache: _PageCache = field(repr=False, compare=False)
 
     def __init__(self, documents: Sequence[SourceDocument]) -> None:
         try:
@@ -146,6 +185,7 @@ class SourceCorpus:
             by_id[document.document_id] = document
         object.__setattr__(self, "documents", snapshot)
         object.__setattr__(self, "_by_id", MappingProxyType(by_id))
+        object.__setattr__(self, "_search_cache", _PageCache())
 
     def manifest(self) -> List[Dict[str, Any]]:
         """Return detached metadata, without copying source text into the result."""
@@ -225,7 +265,9 @@ class SourceCorpus:
         results: List[Dict[str, Any]] = []
         for document in documents:
             for page_number, original in enumerate(document.pages, start=1):
-                normalized, starts, ends = _normalize_with_offsets(original)
+                normalized, starts, ends = self._search_cache.get(
+                    document.document_id, page_number, original
+                )
                 position = 0
                 while True:
                     found = normalized.find(needle, position)

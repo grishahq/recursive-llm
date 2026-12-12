@@ -34,7 +34,13 @@ from benchmarks.generated_long_context import (
     generate_long_context,
 )  # noqa: E402
 from rlm import RLM  # noqa: E402
-from rlm.codex import DISABLED_FEATURES, MODEL, TEXT_INSTRUCTIONS, CodexCompletion  # noqa: E402
+from rlm.codex import (
+    DISABLED_FEATURES,
+    MODEL,
+    REASONING_EFFORTS,
+    TEXT_INSTRUCTIONS,
+    CodexCompletion,
+)  # noqa: E402
 
 
 def _write(path: Path, data: Dict[str, Any]) -> None:
@@ -632,9 +638,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--model", default=MODEL, help="Codex model used by both modes")
-    parser.add_argument(
-        "--reasoning-effort", choices=["low", "medium", "high", "xhigh", "max"], default="medium"
-    )
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="medium")
     parser.add_argument(
         "--max-depth",
         type=int,

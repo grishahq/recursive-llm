@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import importlib
 import multiprocessing
+import operator
 import pickle
 import threading
 import time
@@ -129,6 +130,42 @@ def _extract_code(text: str) -> str:
     return text
 
 
+_INPLACE_OPERATORS: Dict[str, Callable[[Any, Any], Any]] = {
+    "+=": operator.iadd,
+    "-=": operator.isub,
+    "*=": operator.imul,
+    "/=": operator.itruediv,
+    "//=": operator.ifloordiv,
+    "%=": operator.imod,
+    "**=": operator.ipow,
+    "<<=": operator.ilshift,
+    ">>=": operator.irshift,
+    "|=": operator.ior,
+    "^=": operator.ixor,
+    "&=": operator.iand,
+}
+
+
+def _inplace_var(op: str, left: Any, right: Any) -> Any:
+    """Handle RestrictedPython's name-only augmented assignments on built-ins."""
+    if op not in _INPLACE_OPERATORS or type(left) not in (
+        bool,
+        int,
+        float,
+        complex,
+        str,
+        bytes,
+        bytearray,
+        tuple,
+        list,
+        dict,
+        set,
+        frozenset,
+    ):
+        raise TypeError(f"Unsupported augmented assignment: {type(left).__name__} {op}")
+    return _INPLACE_OPERATORS[op](left, right)
+
+
 def _build_globals() -> Dict[str, Any]:
     """Build the fixed global namespace used by the restricted worker."""
     restricted_globals: Dict[str, Any] = safe_globals.copy()
@@ -159,6 +196,7 @@ def _build_globals() -> Dict[str, Any]:
             "_getiter_": iter,
             "_print_": PrintCollector,
             "_write_": full_write_guard,
+            "_inplacevar_": _inplace_var,
             "__import__": safe_import,
             "_import_": safe_import,
             "len": len,
@@ -369,6 +407,16 @@ def _source_helpers(
     }
 
 
+def _truncate_output(output: str, max_output_chars: int) -> str:
+    """Bound an observation, including exception text that may contain source data."""
+    if len(output) <= max_output_chars:
+        return output
+    return (
+        f"{output[:max_output_chars]}\n\n"
+        f"[Output truncated: {len(output)} chars total, showing first {max_output_chars}]"
+    )
+
+
 def _worker_main(
     connection: Connection,
     initial_env: Dict[str, Any],
@@ -406,6 +454,11 @@ def _worker_main(
 
     env["SHOW_VARS"] = show_vars
 
+    def clear_publication() -> None:
+        answer = env.get("answer")
+        if isinstance(answer, dict) and answer.get("ready"):
+            answer["ready"] = False
+
     def snapshot_data() -> Dict[str, Any]:
         nonlocal snapshot_names
         snapshot, omitted = _snapshot_environment(
@@ -442,9 +495,7 @@ def _worker_main(
             )
             continue
         if command == "reset_final_answer":
-            answer = env.get("answer")
-            if isinstance(answer, dict):
-                answer["ready"] = False
+            clear_publication()
             connection.send({"type": "final_answer_reset"})
             continue
         if command != "execute":
@@ -454,12 +505,6 @@ def _worker_main(
         env.pop("_print", None)
         try:
             output = _execute_code(str(message.get("code", "")), env)
-            if len(output) > max_output_chars:
-                output = (
-                    f"{output[:max_output_chars]}\n\n"
-                    f"[Output truncated: {len(output)} chars total, "
-                    f"showing first {max_output_chars}]"
-                )
             answer = env.get("answer")
             final_answer: Optional[str] = None
             if isinstance(answer, dict) and answer.get("ready"):
@@ -467,17 +512,19 @@ def _worker_main(
             connection.send(
                 {
                     "type": "result",
-                    "output": output,
+                    "output": _truncate_output(output, max_output_chars),
                     **snapshot_data(),
                     "final_answer": final_answer,
                 }
             )
         except BaseException as exc:
+            # Preserve work for repair, but a failed step cannot submit on the next turn.
+            clear_publication()
             try:
                 connection.send(
                     {
                         "type": "error",
-                        "error": str(exc),
+                        "error": _truncate_output(str(exc), max_output_chars),
                         **snapshot_data(),
                     }
                 )

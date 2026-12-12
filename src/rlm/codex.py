@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Sequence
 from .types import Message
 
 MODEL = "gpt-5.6-luna"
+REASONING_EFFORTS = ("low", "medium", "high", "xhigh", "max", "ultra")
 TEXT_INSTRUCTIONS = (
     "You are a stateless text completion engine in a controlled experiment. "
     "The user supplies a JSON array of conversation messages. Follow its system "
@@ -156,7 +157,7 @@ class CodexCompletion:
     ) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
-        if reasoning_effort not in {"low", "medium", "high", "xhigh", "max"}:
+        if reasoning_effort not in REASONING_EFFORTS:
             raise ValueError("Unsupported reasoning effort")
         self.executable = executable
         self.timeout = timeout

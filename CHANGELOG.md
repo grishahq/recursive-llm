@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Reuse normalized pages and packed offsets for repeated document searches, with
+  a per-corpus cap of 512 pages and 2 million normalized characters.
+- Encourage single-document runs to combine discovery with search and submit
+  saved citations from Python. Multi-document instructions remain unchanged.
+- Accept `ultra` reasoning effort in the optional Codex transport, examples and
+  document benchmarks on models that support it.
+
+### Fixed
+
+- Apply the REPL output limit to execution error text sent back to the model.
+- Prevent a failed Python step from submitting a stale answer on the next step.
+- Stop on application validator failures for answers submitted through the REPL
+  answer object. Recheck the tree deadline after model completion callbacks.
+- Support augmented assignment such as `total += amount` on built-in values bound
+  to local names. RestrictedPython still rejects attribute and item targets.
+
 ## [0.6.0] - 2026-11-02
 
 ### Added

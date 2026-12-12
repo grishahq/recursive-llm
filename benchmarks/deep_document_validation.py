@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
 from rlm import RLM
-from rlm.codex import CodexCompletion, parse_events
+from rlm.codex import REASONING_EFFORTS, CodexCompletion, parse_events
 from rlm.document_io import load_document
 from rlm.sources import SourceCorpus, SourceDocument
 
@@ -1161,9 +1161,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     parser.add_argument("--task", action="append")
     parser.add_argument("--model", default="gpt-6.1-sol")
-    parser.add_argument(
-        "--reasoning-effort", choices=("low", "medium", "high", "xhigh", "max"), default="low"
-    )
+    parser.add_argument("--reasoning-effort", choices=REASONING_EFFORTS, default="low")
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--start-repeat", type=int, default=1)
     parser.add_argument("--parallel", type=int, choices=(1, 2), default=2)

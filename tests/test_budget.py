@@ -122,6 +122,35 @@ async def test_elapsed_budget_cancels_an_in_flight_provider_request() -> None:
 
 
 @pytest.mark.asyncio
+async def test_elapsed_budget_rejects_answer_after_slow_model_call_end() -> None:
+    """A model callback can exhaust the deadline even without an answer validator."""
+    with patch("rlm.budget.time") as clock:
+        clock.monotonic.return_value = 10.0
+
+        def handler(event):
+            if event.kind == "model_call_end":
+                clock.monotonic.return_value = 11.0
+
+        async def complete(**_kwargs):
+            return MockResponse('FINAL("late")', usage={"total_tokens": 5}, response_cost=0.0)
+
+        rlm = RLM(
+            model="test-model",
+            max_elapsed_seconds=1.0,
+            event_handler=handler,
+            completion_handler=complete,
+        )
+        with pytest.raises(BudgetExceededError) as raised:
+            await rlm.acomplete("Test", "Context")
+
+    assert raised.value.metric == "elapsed_seconds"
+    assert raised.value.stats is not None
+    assert raised.value.stats["total_tokens"] == 5
+    assert "final_answer" not in [event.kind for event in rlm.trajectory]
+    assert rlm.trajectory[-1].kind == "run_error"
+
+
+@pytest.mark.asyncio
 async def test_elapsed_budget_rejects_answer_finished_by_late_validator() -> None:
     """A validator result completed after the tree deadline must not be accepted."""
 

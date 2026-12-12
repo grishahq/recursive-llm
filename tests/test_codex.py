@@ -147,6 +147,13 @@ def test_command_isolated_and_chatgpt_only(monkeypatch):
         assert value in command
 
 
+def test_ultra_effort_is_forwarded_to_codex():
+    command = CodexCompletion(reasoning_effort="ultra")._command(
+        "gpt-6.3-astra", Path("/empty"), Path("/prompt")
+    )
+    assert 'model_reasoning_effort="ultra"' in command
+
+
 def fake_executable(tmp_path, source):
     executable = tmp_path / "fake-codex"
     executable.write_text(f"#!{sys.executable}\n" + source)

@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from rlm import DocumentLimits, RLM, load_document
-from rlm.codex import CodexCompletion
+from rlm.codex import REASONING_EFFORTS, CodexCompletion
 
 
 async def analyze(args: argparse.Namespace) -> None:
@@ -47,7 +47,7 @@ def main() -> None:
     parser.add_argument("--query", required=True)
     parser.add_argument("--model", default="gpt-6.1-sol")
     parser.add_argument("--codex", action="store_true", help="Use the existing Codex ChatGPT login")
-    parser.add_argument("--reasoning", choices=["low", "medium", "high"], default="low")
+    parser.add_argument("--reasoning", choices=REASONING_EFFORTS, default="low")
     parser.add_argument("--max-depth", type=int, default=2)
     parser.add_argument("--max-calls", type=int, default=16)
     parser.add_argument("--timeout", type=float, default=300)
