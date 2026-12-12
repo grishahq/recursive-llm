@@ -21,7 +21,7 @@ ASTRA = {
 VARIANT = ContextVar("variant")
 
 
-async def compare(output, synthetic, scoped, sol62_cap=None):
+async def compare(output, synthetic, scoped, sol62_cap=None, sol62_task=None):
     names = ("baseline", "scoped" if scoped else "candidate")
     prompts = {key: (HERE / f"{key}.txt").read_text(encoding="utf-8") for key in names}
     output.mkdir(exist_ok=False, parents=True)
@@ -40,12 +40,17 @@ async def compare(output, synthetic, scoped, sol62_cap=None):
             for item in deep.build_tasks(grounded.load_public_documents(grounded.DEFAULT_DIRECTORY))
         ]
 
+    if sol62_task:
+        tasks = [(task, item) for task, item in tasks if task.name == sol62_task]
+        if not tasks:
+            raise ValueError(f"Unknown public task: {sol62_task}")
+
     sem = asyncio.Semaphore(1 if sol62_cap else (2 if synthetic else 3))
-    rate_limited = asyncio.Event()
+    unavailable = asyncio.Event()
 
     async def run(task, item, model, effort, name):
         async with sem:
-            if rate_limited.is_set():
+            if unavailable.is_set():
                 return
             VARIANT.set(name)
             args = argparse.Namespace(
@@ -59,8 +64,9 @@ async def compare(output, synthetic, scoped, sol62_cap=None):
                 call_timeout=150,
             )
             record = await grounded.run_one(task, "rlm", args)
-            if "429" in (record.get("error") or {}).get("message", ""):
-                rate_limited.set()
+            error = (record.get("error") or {}).get("message", "").lower()
+            if "429" in error or "model is at capacity" in error:
+                unavailable.set()
             if item is not None:
                 record["grade"] = (
                     deep.grade(item, record["raw_answer"])
@@ -92,8 +98,8 @@ async def compare(output, synthetic, scoped, sol62_cap=None):
     # Task-local choice keeps concurrent model conversations independent.
     with patch("rlm.core.build_document_prompt", new=lambda **kwargs: prompts[VARIANT.get()]):
         await asyncio.gather(*jobs)
-    if rate_limited.is_set():
-        raise SystemExit("Stopped after HTTP 429. Incomplete attempts are retained.")
+    if unavailable.is_set():
+        raise SystemExit("Rate or capacity limit reached. Incomplete attempts are retained.")
 
 
 if __name__ == "__main__":
@@ -111,11 +117,18 @@ if __name__ == "__main__":
         choices=(2000, 16000),
         help="Run the 12 public pairs with GPT-6.2 Sol at this observation limit",
     )
+    parser.add_argument("--sol62-task", help="Limit GPT-6.2 Sol to one named public task")
     options = parser.parse_args()
+    if options.sol62_task and not options.sol62_cap:
+        parser.error("--sol62-task requires --sol62-cap")
     if options.sol62_cap and (options.synthetic or options.scoped):
         parser.error("--sol62-cap requires the public suite")
     asyncio.run(
         compare(
-            options.output, options.synthetic or options.scoped, options.scoped, options.sol62_cap
+            options.output,
+            options.synthetic or options.scoped,
+            options.scoped,
+            options.sol62_cap,
+            options.sol62_task,
         )
     )

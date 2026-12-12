@@ -121,12 +121,20 @@ We also tried the 12 public pairs at the default 2,000-character observation
 limit with `gpt-6.2-sol` and low reasoning. Of 24 initial attempts, only the
 candidate patent question completed. All four fields and their evidence passed.
 HTTP 429 interrupted 23 attempts. Two serial restarts also stopped on HTTP 429.
-A separate CLI diagnostic timed out after 120 seconds. No complete pair was
-available, so there is no comparative score or savings estimate for this model.
+A separate CLI diagnostic timed out after 120 seconds.
+
+After a longer cooldown we repeated just the patent question. The baseline
+reported 5,907 tokens on its first call and hit a model capacity error on its
+second. The candidate passed again. Both completed candidate runs used two
+calls (12,660 and 12,548 reported tokens). Each reproduced its original answer
+and all four verified fields when replayed in fresh workers. These are two
+observations on one question. No complete pair was available, so there is no
+comparative score or savings estimate for this model.
 
 [Attempt records](sol62.jsonl) distinguish unknown usage from reported tokens.
 These attempts are excluded from the earlier 52-run analysis. The runner now
-stops launching work after the first rate limit and runs this follow-up serially.
+runs this follow-up serially and stops launching work on either HTTP 429 or a
+model capacity error. The last baseline failure prompted the capacity check.
 
 ## Runtime controls
 
@@ -212,3 +220,6 @@ python "$e/compare.py" "$out/synthetic" --synthetic
 python "$e/compare.py" "$out/scoped" --scoped
 python "$e/compare.py" "$out/sol62" --sol62-cap 2000
 ```
+
+To test one public pair in isolation, add `--sol62-task cloud-patents` to the
+last command and use a fresh output directory.
