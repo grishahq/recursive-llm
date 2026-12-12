@@ -1,0 +1,4 @@
+{
+  "search.png": "A magnifying glass rests on bookmarked pages. For 16 local searches across 157 pages, median time over three runs per version fell from 1.43 seconds before caching to 0.27 seconds with caching. All 38 quotes matched.",
+  "timings.png": "Six runs on Cloudflare’s 157-page report. Each batch of 16 searches took 1.635, 1.432 and 1.399 seconds without caching, versus 0.281, 0.258 and 0.273 seconds with caching. All 38 citations were identical. Times exclude PDF extraction and model inference."
+}

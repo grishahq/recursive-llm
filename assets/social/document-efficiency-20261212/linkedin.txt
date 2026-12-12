@@ -1,0 +1,20 @@
+One search got a little slower. I’m keeping the change.
+
+Imagine checking a 157-page annual report. You find the customer count, look up last year’s figure, then hunt for the footnote that explains who counts as a customer.
+
+That’s where I found a problem in recursive-llm. Every time the AI searched for a new term, the software prepared the same pages for search all over again.
+
+Now it keeps a searchable copy of each page it visits, within a memory limit. When it quotes a passage, it goes back to the original text.
+
+I tested this on Cloudflare’s 157-page annual report. In a batch of 16 local searches, median time fell from 1.43 seconds to 0.27 seconds across three runs per version.
+
+All 38 quotes matched, including their exact locations.
+
+Then I tried just one search. The new version took 0.215 seconds versus 0.201 before. By the second search, the saved work was already paying off.
+
+These timings cover local search. Reading the PDF and waiting for the AI to answer take additional time.
+
+What’s a question you have to check in several places before you trust the answer?
+
+The code, timings and test are here
+https://github.com/grishahq/recursive-llm/tree/main/experiments/document-efficiency-20261212#search-inside-the-worker

@@ -1,0 +1,6 @@
+One search got a little slower. I’m keeping the change.
+
+On a 157-page report, caching cut the time for 16 local searches from 1.43s to 0.27s. All 38 quotes matched, down to the last character.
+
+Try it in recursive-llm
+https://github.com/grishahq/recursive-llm/tree/main/experiments/document-efficiency-20261212#search-inside-the-worker

@@ -50,6 +50,10 @@ python examples/analyze_documents.py report.pdf \
 
 The command uses the current Codex login and subscription allowance. It does not fall back to API-key authentication. `--max-calls`, `--timeout`, `--call-timeout`, `--max-depth` and `--reasoning` make the experiment limits explicit. Output JSONL appends one complete successful document result per invocation.
 
+For models that support it, the checkout also accepts `--reasoning ultra`. The
+[paired prompt experiment](https://github.com/grishahq/recursive-llm/tree/main/experiments/document-efficiency-20261212)
+used `--model gpt-6.3-astra` with that effort on four questions.
+
 ## Source identity and search
 
 Construct `SourceDocument(document_id, pages, title="")` directly when another parser supplies page text. Pages are immutable snapshots. The content SHA-256 includes the original UTF-8 page text and page boundaries; it is not the SHA-256 of the original PDF file. Keep a separate raw-file hash when original binary identity matters.
@@ -61,6 +65,20 @@ The model has these additional REPL functions:
 - `read_source(document_id, page, start=0, end=None)` returns an exact citation. Pages start at 1. Offsets are zero-based, half-open Python character positions within one extracted page. They are not UTF-8 byte positions or PDF geometry.
 
 Search allows at most 100 results, 10,000 characters per excerpt, and a 1,000-character search term. Reads also allow at most 10,000 characters. Supply explicit ranges for larger pages and small result counts so the configured REPL output limit does not truncate observations.
+
+Each corpus lazily caches normalized text and packed character offsets for up to
+512 pages and 2,000,000 normalized characters in total. Additional pages remain
+searchable and are processed on demand. The cache is local to the corpus in each
+worker. Concurrent workers each use their own memory. The first search still pays
+the cost of normalizing the pages it visits.
+
+For a single document the prompt encourages the model to search immediately
+and keep the returned dictionaries in the REPL. For multiple documents the
+model is still prompted to inspect the manifest first. In either case it can
+build a result with those citations and submit it in the same Python step using
+`answer = {"content": json.dumps(result), "ready": True}`. This avoids a separate
+turn to fetch the result or copy quotations, hashes and offsets into a message.
+The same citation checks and application validator still apply.
 
 Each accepted claim has at least one citation with exactly `document_id`, `source_sha256`, `page`, `start`, `end`, and `quote`. The validator rejects nonexistent sources, changed hashes, invalid coordinates, altered quotes, duplicate JSON keys, malformed schemas, and nonfinite JSON constants. Invalid finals produce deterministic feedback within the existing iteration and tree-wide budgets.
 

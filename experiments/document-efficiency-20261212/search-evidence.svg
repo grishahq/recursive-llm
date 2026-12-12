@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="880" viewBox="0 0 1440 880"
+     role="img" aria-labelledby="title description">
+  <title id="title">Caching cut median time by 81% for 16 local searches of a 157-page report</title>
+  <desc id="description">Cloudflare 2024 Form 10-K. Each run used a fresh worker for one batch of 16 searches.
+    Without the cache, times were 1.634945, 1.432459 and 1.399457 seconds. With the cache, times were
+    0.280644, 0.258294 and 0.272807 seconds. All six runs returned the same 38 citations, verified by SHA-256.
+    Times include worker startup and cleanup and exclude PDF extraction and model inference.</desc>
+  <!-- Source: search-results.jsonl, source=report, timeout=5. Bars use 430 px per second.
+       SHA-256 of serialized citations: 820c13dd0184a73fc2e90bf31fb01c225ca5dd95cd23e20ed4181b02fa9b3804 -->
+  <rect width="1440" height="880" fill="#fcfbf6"/>
+  <g font-family="Helvetica Neue, Arial, sans-serif" fill="#132239">
+    <g font-size="21" font-weight="700" letter-spacing="2.4">
+      <text x="68" y="65" fill="#1647c9">LOCAL SEARCH BENCHMARK</text>
+      <text x="1372" y="65" text-anchor="end" fill="#48566a">CLOUDFLARE 2024 FORM 10-K</text>
+    </g>
+    <text x="65" y="143" font-size="64" font-weight="700" letter-spacing="-2">Caching cut median search time by 81%</text>
+    <text x="68" y="196" font-size="31" fill="#394a60">Each fresh worker ran 16 searches across the same 157-page report.</text>
+    <path d="M68 233H1372 M68 694H1372" stroke="#9ca6b2" stroke-width="1.5"/>
+
+    <g font-size="22" fill="#4b596c">
+      <text x="68" y="281" font-size="19" font-weight="700" letter-spacing="2">BATCH MEDIAN</text>
+      <g text-anchor="middle">
+        <text x="500" y="281">0 s</text>
+        <text x="715" y="281">0.5 s</text>
+        <text x="930" y="281">1.0 s</text>
+        <text x="1145" y="281">1.5 s</text>
+        <text x="1360" y="281">2.0 s</text>
+      </g>
+    </g>
+    <path d="M715 299V664 M930 299V664 M1145 299V664 M1360 299V664"
+          stroke="#d2d8dd" stroke-width="1.5"/>
+    <path d="M500 299V664" stroke="#778598" stroke-width="2"/>
+    <path d="M68 482H1372" stroke="#d2d8dd" stroke-width="1.5"/>
+    <g font-size="24" text-anchor="end" fill="#38485c">
+      <text x="469" y="339">Run 1</text>
+      <text x="469" y="391">Run 2</text>
+      <text x="469" y="443">Run 3</text>
+      <text x="469" y="539">Run 1</text>
+      <text x="469" y="591">Run 2</text>
+      <text x="469" y="643">Run 3</text>
+    </g>
+
+    <g id="baseline">
+      <text x="68" y="350" font-size="29" font-weight="700">Without cache</text>
+      <text x="64" y="428" font-size="83" font-weight="700" letter-spacing="-3" fill="#b63e07">1.43 s</text>
+      <g fill="#e85b17">
+        <rect x="500" y="315" width="703.02635" height="32"/>
+        <rect x="500" y="367" width="615.95737" height="32"/>
+        <rect x="500" y="419" width="601.76651" height="32"/>
+      </g>
+      <g font-size="25" font-weight="700">
+        <text x="1221" y="340">1.635 s</text>
+        <text x="1134" y="392" stroke="#fcfbf6" stroke-width="7" paint-order="stroke">1.432 s</text>
+        <text x="1120" y="444" stroke="#fcfbf6" stroke-width="7" paint-order="stroke">1.399 s</text>
+      </g>
+    </g>
+    <g id="candidate">
+      <text x="68" y="550" font-size="29" font-weight="700">With cache</text>
+      <text x="64" y="628" font-size="83" font-weight="700" letter-spacing="-3" fill="#1647c9">0.27 s</text>
+      <g fill="#2256df">
+        <rect x="500" y="515" width="120.67692" height="32"/>
+        <rect x="500" y="567" width="111.06642" height="32"/>
+        <rect x="500" y="619" width="117.30701" height="32"/>
+      </g>
+      <g font-size="25" font-weight="700">
+        <text x="639" y="540" stroke="#fcfbf6" stroke-width="7" paint-order="stroke">0.281 s</text>
+        <text x="629" y="592" stroke="#fcfbf6" stroke-width="7" paint-order="stroke">0.258 s</text>
+        <text x="635" y="644" stroke="#fcfbf6" stroke-width="7" paint-order="stroke">0.273 s</text>
+      </g>
+    </g>
+
+    <path d="M70 753l10 10 21-24" fill="none" stroke="#1647c9" stroke-width="6"
+          stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="122" y="762" font-size="32" font-weight="700">All six runs returned the same 38 citations, verified by SHA-256.</text>
+    <text x="68" y="818" fill="#394a60" font-size="25">Timing includes worker startup and cleanup. It excludes PDF extraction and model inference.</text>
+  </g>
+</svg>
